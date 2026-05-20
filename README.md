@@ -27,6 +27,8 @@ The latency column is retrieve-only (no generation), cold-call medians from a si
 
 The table above is RetrievalCI running four hosted RAG services against the same 81-doc enterprise corpus and scoring retrieved chunks against the same `ground_truth_citations`.
 
+For the build story and context, see [I tried to build Karpathy's LLM Wiki. I shipped the eval harness instead.](https://medium.com/@rex_colon.md/i-tried-to-build-karpathys-llm-wiki-i-shipped-the-eval-harness-instead-15b174870895).
+
 A free-CPU MiniLM local stack scores 45–50 on the same fixture. K8s ablations suggest the embedder is a large factor in that gap; running bench-v0 with a stronger local embedder is on the roadmap. See [research findings](#research-findings-so-far) below.
 
 Two workflows share the same fixture and scoring code:
