@@ -1,6 +1,6 @@
 # RetrievalCI
 
-> **Stage**: `bench-v0` early preview. Scorecard format and the four hosted adapters are stable; more corpora and per-tier breakdowns are pending. MIT licensed, 256 tests.
+> **Stage**: `bench-v0` early preview. Scorecard format and the four hosted adapters are stable; more corpora and per-tier breakdowns are pending. MIT licensed.
 
 ## Scorecard
 
@@ -146,7 +146,7 @@ Each backend raises on missing key only when used. Defaults are pinned to free-t
 | Azure AI Search | `AZURE_SEARCH_ENDPOINT`, `AZURE_SEARCH_ADMIN_KEY`, `GEMINI_API_KEY` (the adapter brings its own embeddings) |
 | OpenAI File Search | `OPENAI_API_KEY` |
 
-Hosted-RAG runs are budget-capped at $20 / 50 queries by default. Override via `RunBudget(allow_overrun=True)` in `retrievalci/rag_eval/hosted.py`.
+Hosted-RAG runs are budget-capped at $20 / 50 queries by default. Each `scripts/run_bench_v0_*.py run` accepts `--cap-usd` to raise the dollar cap (the query cap auto-sizes to the number of questions). For one-off runs that should bypass both caps, construct `RunBudget(allow_overrun=True)` in your own script.
 
 **Known limitation: `RunBudget` only caps per-query cost and query count.** Hosted services also charge for index storage (Vertex Spanner-hour, Bedrock OCU-hour, Azure search-unit-hour, OpenAI vector-store-byte-month) and one-time ingestion. Each adapter teardown deletes the provisioned index via context manager + `atexit` + SIGINT/SIGTERM/SIGHUP handlers, but if a teardown crashes you'll pay storage until you clean up. Each adapter ships a `cleanup` subcommand that enumerates and deletes stranded resources; see [docs/rag_eval/results/hosted-rag-benchmark-plan.md](docs/rag_eval/results/hosted-rag-benchmark-plan.md) for the full cost model.
 
