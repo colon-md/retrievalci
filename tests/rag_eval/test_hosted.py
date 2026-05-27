@@ -21,6 +21,7 @@ from retrievalci.rag_eval.hosted import (
     RunBudget,
     manifest_path,
     read_manifest,
+    resolve_source_path,
     write_manifest,
 )
 from retrievalci.rag_eval.types import Citation, SystemAnswer
@@ -107,7 +108,7 @@ def test_short_corpus_version_hash_truncates_to_16() -> None:
 def test_short_corpus_version_hash_rejects_too_short_input() -> None:
     from retrievalci.rag_eval.corpus import short_corpus_version_hash
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="too short"):
         short_corpus_version_hash("abc")
 
 
@@ -286,5 +287,32 @@ def test_run_budget_allow_overrun_disables_in_flight_checks() -> None:
 
 def test_run_budget_rejects_negative_cost_record() -> None:
     b = RunBudget()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-negative"):
         b.record(usd=-0.01)
+
+
+def test_resolve_source_path_direct_hit() -> None:
+    manifest = {"file-abc123": "docs/onboarding.md", "file-xyz": "docs/billing.md"}
+    assert resolve_source_path("file-abc123", manifest) == "docs/onboarding.md"
+
+
+def test_resolve_source_path_basename_fallback() -> None:
+    # Vertex/Bedrock sometimes return just the display_name. The manifest is
+    # keyed by the full provider chunk ID, so we fall back to basename match.
+    manifest = {"projects/123/ragFiles/abc": "docs/onboarding.md"}
+    assert resolve_source_path("onboarding.md", manifest) == "docs/onboarding.md"
+
+
+def test_resolve_source_path_unknown_returns_input() -> None:
+    # Last-resort: keep the citation human-readable rather than blanking.
+    assert resolve_source_path("file-unknown", {"file-abc": "docs/x.md"}) == "file-unknown"
+
+
+def test_resolve_source_path_basename_collision_picks_first_match() -> None:
+    # If two different repo paths share a basename, basename fallback is
+    # ambiguous. Documents current behavior: dict-iteration-order first hit.
+    # Real adapters mitigate by storing source_path on the doc (Azure) or by
+    # using the unique provider ID (OpenAI).
+    manifest = {"id-1": "docs/a/notes.md", "id-2": "docs/b/notes.md"}
+    result = resolve_source_path("notes.md", manifest)
+    assert result in {"docs/a/notes.md", "docs/b/notes.md"}

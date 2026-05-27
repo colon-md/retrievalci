@@ -32,6 +32,7 @@ from retrievalci.rag_eval.hosted import (
     IndexHandle,
     RunBudget,
     read_manifest,
+    resolve_source_path,
     write_manifest,
 )
 from retrievalci.rag_eval.types import Citation, SystemAnswer
@@ -192,7 +193,7 @@ class OpenAIFileSearchSystem:
         citations: list[Citation] = []
         for hit in result.get("data", []):
             file_id = hit.get("file_id") or ""
-            repo_path = manifest.get(file_id, file_id)
+            repo_path = resolve_source_path(file_id, manifest)
             # `content` is a list of {type, text} segments. Concatenate text.
             spans = [
                 seg.get("text", "")

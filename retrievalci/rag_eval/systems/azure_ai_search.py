@@ -33,6 +33,7 @@ from retrievalci.rag_eval.hosted import (
     IndexHandle,
     RunBudget,
     read_manifest,
+    resolve_source_path,
     write_manifest,
 )
 from retrievalci.rag_eval.types import Citation, SystemAnswer
@@ -175,8 +176,8 @@ class AzureAISearchSystem:
         citations: list[Citation] = []
         for hit in result.get("value", []):
             # source_path is uploaded directly with each doc — primary path.
-            # Fall back to manifest lookup on id for robustness.
-            repo_path = hit.get("source_path") or manifest.get(hit.get("id"), hit.get("id"))
+            # Fall back to manifest lookup (with basename match) for robustness.
+            repo_path = hit.get("source_path") or resolve_source_path(hit.get("id") or "", manifest)
             text = hit.get("text") or ""
             citations.append(Citation(source_path=repo_path, span=text[:160] or None))
         return SystemAnswer(
