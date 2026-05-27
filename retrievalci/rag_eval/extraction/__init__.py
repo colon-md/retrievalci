@@ -125,9 +125,7 @@ def is_too_generic(subject: str) -> bool:
         return True
     if _DELIVERABLE_PATTERN.match(raw):
         return True
-    if _TRACK_PATTERN.match(raw):
-        return True
-    return False
+    return bool(_TRACK_PATTERN.match(raw))
 
 
 def should_drop_subject(subject: str) -> bool:

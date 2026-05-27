@@ -595,16 +595,22 @@ def render_markdown_report(
     if policies:
         best = max(policies.items(), key=lambda item: item[1]["recall_at_5"])[0]
         lines.append(f"- Highest Recall@5 policy: `{best}`.")
-    if "public_trace" in policies and "query_only" in policies:
-        if policies["public_trace"]["recall_at_5"] < policies["query_only"]["recall_at_5"]:
-            lines.append(
-                "- `public_trace` underperforms `query_only`; full trace is retrieval noise here."
-            )
-    if "last_answer_x3" in policies and "query_only" in policies:
-        if policies["last_answer_x3"]["recall_at_5"] > policies["query_only"]["recall_at_5"]:
-            lines.append(
-                "- `last_answer_x3` improves recall; bridge state is useful when reliable."
-            )
+    if (
+        "public_trace" in policies
+        and "query_only" in policies
+        and policies["public_trace"]["recall_at_5"] < policies["query_only"]["recall_at_5"]
+    ):
+        lines.append(
+            "- `public_trace` underperforms `query_only`; full trace is retrieval noise here."
+        )
+    if (
+        "last_answer_x3" in policies
+        and "query_only" in policies
+        and policies["last_answer_x3"]["recall_at_5"] > policies["query_only"]["recall_at_5"]
+    ):
+        lines.append(
+            "- `last_answer_x3` improves recall; bridge state is useful when reliable."
+        )
     if "recorded" in policies and policies["recorded"]["stale_at_1"] > 0:
         lines.append(
             "- `recorded` has stale top-1 hits; inspect whether production search is "

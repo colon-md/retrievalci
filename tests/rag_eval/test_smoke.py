@@ -240,7 +240,8 @@ def test_report_to_markdown_renders(
     report = run_eval([rag, cr], sample_questions)
     md = report_to_markdown(report)
     assert "# Eval comparison report" in md
-    assert "rag" in md and "claim_rag" in md
+    assert "rag" in md
+    assert "claim_rag" in md
 
 
 def test_metrics_compute_row_handles_empty_terms() -> None:
@@ -1070,7 +1071,8 @@ def test_project_pages_resolves_cross_reference() -> None:
     ]
     pages = project_pages(claims)
     by_subject = {p.subject: p for p in pages}
-    assert "payments_service" in by_subject and "postgres" in by_subject
+    assert "payments_service" in by_subject
+    assert "postgres" in by_subject
 
     payments = by_subject["payments_service"]
     assert len(payments.cross_references) == 1
@@ -1699,7 +1701,8 @@ def test_knowledge_build_round_trip_to_disk(tmp_path: Path) -> None:
 
     # HEAD points at the saved build.
     head = load_head(tmp_path)
-    assert head is not None and head.build_id == original.build_id
+    assert head is not None
+    assert head.build_id == original.build_id
 
 
 def test_knowledge_build_chain_traversal(tmp_path: Path) -> None:

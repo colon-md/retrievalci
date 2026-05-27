@@ -367,21 +367,24 @@ def _classify_bottleneck(
     answer_citation_recall = _metric(report, leader, "answer_citation_recall")
     answer_citation_precision = _metric(report, leader, "answer_citation_precision")
 
-    if retrieval is not None and retrieval >= 0.70:
-        if _low(answer_citation_recall, 0.60) or _low(answer_citation_precision, 0.60):
-            findings.append(
-                DiagnosticFinding(
-                    severity="warning",
-                    code="LOW_ANSWER_CITATION_QUALITY",
-                    message="Retrieved sources are usable, but answer citations are weak.",
-                    evidence={
-                        "retrieval_source_recall": retrieval,
-                        "answer_citation_recall": answer_citation_recall or 0.0,
-                        "answer_citation_precision": answer_citation_precision or 0.0,
-                    },
-                )
+    if (
+        retrieval is not None
+        and retrieval >= 0.70
+        and (_low(answer_citation_recall, 0.60) or _low(answer_citation_precision, 0.60))
+    ):
+        findings.append(
+            DiagnosticFinding(
+                severity="warning",
+                code="LOW_ANSWER_CITATION_QUALITY",
+                message="Retrieved sources are usable, but answer citations are weak.",
+                evidence={
+                    "retrieval_source_recall": retrieval,
+                    "answer_citation_recall": answer_citation_recall or 0.0,
+                    "answer_citation_precision": answer_citation_precision or 0.0,
+                },
             )
-            return "citation_limited"
+        )
+        return "citation_limited"
 
     if retrieval is not None and must_include is not None:
         gap = retrieval - must_include

@@ -117,7 +117,7 @@ def run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Bench-v0 against OpenAI File Search.")
-    parser.add_argument("--repo-root", type=Path, default=Path("."))
+    parser.add_argument("--repo-root", type=Path, default=Path())
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     run_p = sub.add_parser("run")

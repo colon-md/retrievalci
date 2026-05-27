@@ -60,4 +60,4 @@ target-version = "py312"
 src = ["retrievalci", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "RUF"]
+select = ["E", "F", "I", "B", "UP", "RUF", "PTH", "SIM", "PT"]

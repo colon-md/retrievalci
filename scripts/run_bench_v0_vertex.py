@@ -201,7 +201,7 @@ def cleanup(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Bench-v0 against Vertex AI RAG Engine.")
-    parser.add_argument("--repo-root", type=Path, default=Path("."))
+    parser.add_argument("--repo-root", type=Path, default=Path())
     parser.add_argument("--project", default=None, help="GCP project (default: OAuth client owner).")
     sub = parser.add_subparsers(dest="cmd", required=True)
 

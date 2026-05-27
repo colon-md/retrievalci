@@ -170,10 +170,7 @@ class GeminiGenerator:
                 # — the next call will just 429 again — but it does recover
                 # from generic burst limits the SDK doesn't disclose.
                 delay_match = re.search(r"retry in (\d+(?:\.\d+)?)s", str(e))
-                if delay_match:
-                    wait = float(delay_match.group(1))
-                else:
-                    wait = 65.0 + attempt * 5.0
+                wait = float(delay_match.group(1)) if delay_match else 65.0 + attempt * 5.0
                 time.sleep(wait + 0.5)
             except errors.ServerError:
                 # 5xx — transient. Linear backoff, max 30s.

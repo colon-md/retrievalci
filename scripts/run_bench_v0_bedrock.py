@@ -217,7 +217,7 @@ def cleanup(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Bench-v0 against Bedrock KB.")
-    parser.add_argument("--repo-root", type=Path, default=Path("."))
+    parser.add_argument("--repo-root", type=Path, default=Path())
     parser.add_argument("--region", default="us-east-1")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
