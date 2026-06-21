@@ -96,6 +96,10 @@ class BM25Index:
         if not query_terms:
             return []
         scored = [(self._score(query_terms, i), i) for i in range(len(self._ids))]
+        # Drop zero-score docs: a query with no term overlap must return nothing
+        # rather than k arbitrary corpus-order docs that fabricate recall. This
+        # idf variant (log(1 + ...)) is always positive, so score > 0 == matched.
+        scored = [(score, i) for score, i in scored if score > 0.0]
         scored.sort(key=lambda item: (-item[0], item[1]))
         return [(self._ids[i], score) for score, i in scored[:k]]
 
@@ -288,9 +292,14 @@ def render_policy(trace: TraceRecord, policy: str) -> str:
 def _recall_at_k(ranked: tuple[str, ...], gold: tuple[str, ...], k: int) -> float:
     if not gold:
         return math.nan
-    ranked_docs = {id_to_doc_id(r) for r in ranked[:k]} | set(ranked[:k])
-    gold_docs = {id_to_doc_id(g) for g in gold} | set(gold)
-    return len(ranked_docs & gold_docs) / len(gold_docs)
+    # A gold item counts as recalled if it matches at the exact chunk level OR
+    # the document level (mirrors _any_doc_overlap). The denominator is the
+    # count of distinct gold items — NOT a set that mixes raw and normalized
+    # ids, which double-counts and yields e.g. 1/2 for a single recalled chunk.
+    ranked_keys = {id_to_doc_id(r) for r in ranked[:k]} | set(ranked[:k])
+    gold_items = set(gold)
+    hits = sum(1 for g in gold_items if g in ranked_keys or id_to_doc_id(g) in ranked_keys)
+    return hits / len(gold_items)
 
 
 def _any_doc_overlap(ranked: tuple[str, ...], docs: tuple[str, ...], k: int) -> bool:
@@ -397,6 +406,23 @@ def summarize_per_turn(per_turn: list[dict[str, Any]]) -> dict[str, Any]:
     return metrics
 
 
+def _finite_or_none(value: Any) -> float | None:
+    """Coerce a metric to a finite float, or None if undefined.
+
+    Metrics for an undefined turn are carried as math.nan in memory and written
+    as null on disk (see json_sanitize). Both must read back as "no value" so
+    gate/regression checks treat them as failures rather than silently passing
+    (nan compares false against every threshold) or crashing (float(None)).
+    """
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def check_metric_gates(
     metrics: dict[str, Any],
     *,
@@ -420,7 +446,13 @@ def check_metric_gates(
     for metric, threshold, direction in checks:
         if threshold is None:
             continue
-        value = float(vals[metric])
+        value = _finite_or_none(vals.get(metric))
+        if value is None:
+            failures.append(
+                f"{policy}.{metric} is undefined (no gold-labeled turns?); "
+                f"cannot verify {direction} {threshold:.3f}"
+            )
+            continue
         failed = value < threshold if direction == ">=" else value > threshold
         if failed:
             failures.append(
@@ -451,12 +483,20 @@ def check_metric_regressions(
     failures: list[str] = []
 
     if max_recall_at_5_drop is not None:
-        delta = float(current["recall_at_5"]) - float(baseline["recall_at_5"])
-        if delta < -max_recall_at_5_drop:
+        cur = _finite_or_none(current.get("recall_at_5"))
+        base = _finite_or_none(baseline.get("recall_at_5"))
+        if cur is None or base is None:
             failures.append(
-                f"{policy}.recall_at_5 delta={delta:.3f} drops more than "
-                f"{max_recall_at_5_drop:.3f}"
+                f"{policy}.recall_at_5 is undefined in current or baseline; "
+                "cannot verify regression"
             )
+        else:
+            delta = cur - base
+            if delta < -max_recall_at_5_drop:
+                failures.append(
+                    f"{policy}.recall_at_5 delta={delta:.3f} drops more than "
+                    f"{max_recall_at_5_drop:.3f}"
+                )
 
     increase_checks = (
         ("zero_recall_at_k", max_zero_recall_at_k_increase),
@@ -466,7 +506,15 @@ def check_metric_regressions(
     for metric, max_increase in increase_checks:
         if max_increase is None:
             continue
-        delta = float(current[metric]) - float(baseline[metric])
+        cur = _finite_or_none(current.get(metric))
+        base = _finite_or_none(baseline.get(metric))
+        if cur is None or base is None:
+            failures.append(
+                f"{policy}.{metric} is undefined in current or baseline; "
+                "cannot verify regression"
+            )
+            continue
+        delta = cur - base
         if delta > max_increase:
             failures.append(
                 f"{policy}.{metric} delta=+{delta:.3f} increases more than "
@@ -474,6 +522,24 @@ def check_metric_regressions(
             )
 
     return failures
+
+
+def json_sanitize(obj: Any) -> Any:
+    """Recursively replace non-finite floats (nan/inf) with None.
+
+    Undefined metrics (e.g. recall on a no-gold turn) are carried internally as
+    math.nan so _mean() can filter them, but json.dumps emits the bare token
+    `NaN`, which is invalid JSON that strict parsers (jq, JS, Go) reject. Apply
+    this only at serialization boundaries; in-memory dicts keep nan for the
+    gate/regression math.
+    """
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {key: json_sanitize(value) for key, value in obj.items()}
+    if isinstance(obj, list | tuple):
+        return [json_sanitize(value) for value in obj]
+    return obj
 
 
 def write_outputs(
@@ -485,9 +551,9 @@ def write_outputs(
     out.mkdir(parents=True, exist_ok=True)
     with (out / "per_turn.jsonl").open("w", encoding="utf-8") as f:
         for row in per_turn:
-            f.write(json.dumps(row) + "\n")
+            f.write(json.dumps(json_sanitize(row)) + "\n")
     with (out / "metrics.json").open("w", encoding="utf-8") as f:
-        json.dump(metrics, f, indent=2)
+        json.dump(json_sanitize(metrics), f, indent=2)
     with (out / "report.md").open("w", encoding="utf-8") as f:
         f.write(render_markdown_report(metrics, per_turn=per_turn))
 
@@ -577,47 +643,53 @@ def render_markdown_report(
         "| Policy | n | Recall@5 | Zero-recall | Drift@1 | Stale@1 | False-lead |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+    def _fmt(value: Any) -> str:
+        number = _finite_or_none(value)
+        return f"{number:.3f}" if number is not None else "n/a"
+
     for policy, vals in metrics.get("policies", {}).items():
         lines.append(
-            "| {policy} | {n} | {r5:.3f} | {zero:.3f} | {drift:.3f} "
-            "| {stale:.3f} | {false:.3f} |".format(
+            "| {policy} | {n} | {r5} | {zero} | {drift} "
+            "| {stale} | {false} |".format(
                 policy=policy,
                 n=vals["n"],
-                r5=vals["recall_at_5"],
-                zero=vals["zero_recall_at_k"],
-                drift=vals["drift_at_1"],
-                stale=vals["stale_at_1"],
-                false=vals["false_lead_at_k"],
+                r5=_fmt(vals["recall_at_5"]),
+                zero=_fmt(vals["zero_recall_at_k"]),
+                drift=_fmt(vals["drift_at_1"]),
+                stale=_fmt(vals["stale_at_1"]),
+                false=_fmt(vals["false_lead_at_k"]),
             )
         )
     lines.extend(["", "## Recommendations", ""])
     policies = metrics.get("policies", {})
     if policies:
-        best = max(policies.items(), key=lambda item: item[1]["recall_at_5"])[0]
+        best = max(
+            policies.items(),
+            key=lambda item: _finite_or_none(item[1].get("recall_at_5")) or float("-inf"),
+        )[0]
         lines.append(f"- Highest Recall@5 policy: `{best}`.")
-    if (
-        "public_trace" in policies
-        and "query_only" in policies
-        and policies["public_trace"]["recall_at_5"] < policies["query_only"]["recall_at_5"]
-    ):
+    def _metric(policy: str, metric: str) -> float | None:
+        return _finite_or_none(policies.get(policy, {}).get(metric))
+
+    pub, qonly = _metric("public_trace", "recall_at_5"), _metric("query_only", "recall_at_5")
+    if pub is not None and qonly is not None and pub < qonly:
         lines.append(
             "- `public_trace` underperforms `query_only`; full trace is retrieval noise here."
         )
-    if (
-        "last_answer_x3" in policies
-        and "query_only" in policies
-        and policies["last_answer_x3"]["recall_at_5"] > policies["query_only"]["recall_at_5"]
-    ):
+    last3 = _metric("last_answer_x3", "recall_at_5")
+    if last3 is not None and qonly is not None and last3 > qonly:
         lines.append(
             "- `last_answer_x3` improves recall; bridge state is useful when reliable."
         )
-    if "recorded" in policies and policies["recorded"]["stale_at_1"] > 0:
+    recorded_stale = _metric("recorded", "stale_at_1")
+    if recorded_stale is not None and recorded_stale > 0:
         lines.append(
             "- `recorded` has stale top-1 hits; inspect whether production search is "
             "re-reading old evidence."
         )
     max_false_lead = max(
-        (vals["false_lead_at_k"] for vals in policies.values()),
+        (v for vals in policies.values() if (v := _finite_or_none(vals.get("false_lead_at_k")))
+         is not None),
         default=0.0,
     )
     if max_false_lead > 0:

@@ -190,6 +190,25 @@ def test_manifest_malformed_raises(tmp_path: Path) -> None:
         read_manifest(tmp_path, "fake_hosted", corpus_hash)
 
 
+def test_manifest_adapter_mismatch_raises_fail_closed(tmp_path: Path) -> None:
+    """A manifest written for a different provider must not be used to map ids.
+
+    The on-disk path is keyed by adapter name, so this is close to impossible in
+    normal operation — but a copied/misplaced file with a matching corpus hash
+    would otherwise silently mis-map provider source ids to wrong repo paths.
+    """
+    corpus_hash = "abcd" * 16  # 64 hex chars
+    path = manifest_path(tmp_path, "fake_hosted", corpus_hash)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f'{{"adapter": "other_provider", "corpus_version_hash": "{corpus_hash}", '
+        '"mapping": {"x": "docs/a.md"}}',
+        encoding="utf-8",
+    )
+    with pytest.raises(ManifestMissingError, match="other_provider"):
+        read_manifest(tmp_path, "fake_hosted", corpus_hash)
+
+
 def test_hosted_adapter_round_trip_metric_credits_correct_source(
     tmp_path: Path, synthetic_chunks: list[Chunk]
 ) -> None:
@@ -308,11 +327,17 @@ def test_resolve_source_path_unknown_returns_input() -> None:
     assert resolve_source_path("file-unknown", {"file-abc": "docs/x.md"}) == "file-unknown"
 
 
-def test_resolve_source_path_basename_collision_picks_first_match() -> None:
+def test_resolve_source_path_basename_collision_fails_closed() -> None:
     # If two different repo paths share a basename, basename fallback is
-    # ambiguous. Documents current behavior: dict-iteration-order first hit.
-    # Real adapters mitigate by storing source_path on the doc (Azure) or by
-    # using the unique provider ID (OpenAI).
+    # ambiguous. Fail closed: return the raw provider id rather than silently
+    # mapping the chunk to an arbitrary (possibly wrong) path that would
+    # corrupt scoring. Real adapters mitigate by storing source_path on the
+    # doc (Azure) or by using the unique provider ID (OpenAI).
     manifest = {"id-1": "docs/a/notes.md", "id-2": "docs/b/notes.md"}
-    result = resolve_source_path("notes.md", manifest)
-    assert result in {"docs/a/notes.md", "docs/b/notes.md"}
+    assert resolve_source_path("notes.md", manifest) == "notes.md"
+
+
+def test_resolve_source_path_basename_duplicate_path_not_ambiguous() -> None:
+    # Two keys mapping to the *same* repo path is not a collision; resolve it.
+    manifest = {"id-1": "docs/a/notes.md", "id-2": "docs/a/notes.md"}
+    assert resolve_source_path("notes.md", manifest) == "docs/a/notes.md"

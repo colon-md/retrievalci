@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from retrievalci.trace_eval import load_jsonl
+from retrievalci.trace_eval import json_sanitize, load_jsonl
 
 _INDEXED_DOCUMENT_RE = re.compile(
     r"^retrieval\.documents\.(?P<index>\d+)\.(?:document\.)?(?P<field>.+)$"
@@ -279,7 +279,7 @@ def normalize_trace_jsonl(
                 continue
             if require_gold and not normalized["gold_doc_ids"]:
                 continue
-            f.write(json.dumps(normalized) + "\n")
+            f.write(json.dumps(json_sanitize(normalized)) + "\n")
             written += 1
     return written
 
@@ -604,5 +604,5 @@ def write_rag_report_traces(
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8") as f:
         for row in rows:
-            f.write(json.dumps(row) + "\n")
+            f.write(json.dumps(json_sanitize(row)) + "\n")
     return len(rows)

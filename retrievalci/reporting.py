@@ -533,7 +533,12 @@ def _best_trace_policy(metrics: dict[str, Any]) -> str | None:
     policies = metrics.get("policies", {})
     if not policies:
         return None
-    return max(policies.items(), key=lambda item: item[1].get("recall_at_5", float("-inf")))[0]
+    # recall_at_5 may be None (undefined metric serialized as null); rank those
+    # last rather than crashing max() on a None-vs-float comparison.
+    return max(
+        policies.items(),
+        key=lambda item: _float_or_none(item[1].get("recall_at_5")) or float("-inf"),
+    )[0]
 
 
 def _metric_class(metric: str, value: Any) -> str:

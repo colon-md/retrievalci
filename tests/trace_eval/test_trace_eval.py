@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import math
 
 import pytest
 from retrievalci.trace_eval import (
+    BM25Index,
     build_index,
     check_metric_gates,
     check_metric_regressions,
@@ -12,6 +14,9 @@ from retrievalci.trace_eval import (
     load_traces,
     render_markdown_report,
     write_outputs,
+)
+from retrievalci.trace_eval import (
+    _recall_at_k as recall_at_k,
 )
 
 
@@ -305,3 +310,68 @@ def test_check_metric_regressions_reports_drops_and_increases() -> None:
         "candidate.stale_at_1 delta=+0.040 increases more than 0.030",
         "candidate.false_lead_at_k delta=+0.050 increases more than 0.030",
     ]
+
+
+def test_check_metric_gates_fails_on_undefined_metric() -> None:
+    # A no-gold eval yields recall=nan in memory (or null on disk). nan compares
+    # false against every threshold, so a naive `value < threshold` silently
+    # PASSES the gate. The gate must instead fail closed on undefined metrics.
+    for undefined in (math.nan, None):
+        metrics = {"policies": {"candidate": {"n": 5, "recall_at_5": undefined}}}
+        failures = check_metric_gates(metrics, policy="candidate", min_recall_at_5=0.8)
+        assert failures == [
+            "candidate.recall_at_5 is undefined (no gold-labeled turns?); "
+            "cannot verify >= 0.800"
+        ]
+
+
+def test_check_metric_regressions_fails_on_undefined_metric() -> None:
+    # Baseline loaded from a sanitized file carries null; current carries nan.
+    # Either side undefined must fail closed rather than crash on float(None).
+    baseline = {"policies": {"candidate": {"recall_at_5": None}}}
+    current = {"policies": {"candidate": {"recall_at_5": math.nan}}}
+    failures = check_metric_regressions(
+        current, baseline, policy="candidate", max_recall_at_5_drop=0.05
+    )
+    assert failures == [
+        "candidate.recall_at_5 is undefined in current or baseline; "
+        "cannot verify regression"
+    ]
+
+
+def test_recall_at_k_chunk_and_doc_levels_do_not_double_count() -> None:
+    # gold is a chunk id; ranked returns the parent doc id. Should be a clean
+    # doc-level hit (1.0), not 1/2 from mixing raw+normalized ids in one set.
+    assert recall_at_k(("doc",), ("doc::0001",), k=5) == 1.0
+    # Exact chunk match still scores.
+    assert recall_at_k(("doc::0001",), ("doc::0001",), k=5) == 1.0
+    # Two gold chunks in DISTINCT docs, one doc retrieved: 1 of 2 gold = 0.5.
+    assert recall_at_k(("docA::0001",), ("docA::0001", "docB::0001"), k=5) == 0.5
+    # Two gold chunks in the SAME doc, retrieving that doc credits both
+    # (doc-level generosity, mirrors _any_doc_overlap) — intentional, not a bug.
+    assert recall_at_k(("doc::0001",), ("doc::0001", "doc::0002"), k=5) == 1.0
+    # Complete miss scores zero.
+    assert recall_at_k(("docX",), ("docY",), k=5) == 0.0
+
+
+def test_bm25_no_overlap_query_returns_nothing() -> None:
+    index = BM25Index()
+    index.fit(["doc_a", "doc_b"], ["alpha beta", "gamma delta"])
+    # A query with no term overlap must not fabricate recall from arbitrary docs.
+    assert index.query("zzzz", k=5) == []
+    # A partial-overlap query returns only the matching doc.
+    assert [doc for doc, _ in index.query("alpha", k=5)] == ["doc_a"]
+
+
+def test_best_trace_policy_handles_undefined_recall() -> None:
+    # render_markdown_report must not crash when a policy's recall is undefined.
+    metrics = {
+        "policies": {
+            "a": {"n": 1, "recall_at_5": None, "zero_recall_at_k": 0.0,
+                  "drift_at_1": 0.0, "stale_at_1": 0.0, "false_lead_at_k": 0.0},
+            "b": {"n": 1, "recall_at_5": 0.5, "zero_recall_at_k": 0.0,
+                  "drift_at_1": 0.0, "stale_at_1": 0.0, "false_lead_at_k": 0.0},
+        }
+    }
+    md = render_markdown_report(metrics)
+    assert "Highest Recall@5 policy: `b`" in md

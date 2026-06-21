@@ -152,6 +152,13 @@ def read_manifest(
             "service against the current corpus to regenerate it"
         )
     payload = json.loads(path.read_text(encoding="utf-8"))
+    stored_adapter = payload.get("adapter")
+    if stored_adapter != adapter_name:
+        raise ManifestMissingError(
+            f"manifest at {path} was written for adapter={stored_adapter!r} but "
+            f"the harness is evaluating adapter={adapter_name!r}; a wrong-provider "
+            "manifest must not be used to map source ids"
+        )
     stored_hash = payload.get("corpus_version_hash")
     if stored_hash != corpus_version_hash:
         raise ManifestMissingError(
@@ -172,13 +179,18 @@ def resolve_source_path(provider_source: str, manifest: dict[str, str]) -> str:
     (Vertex, Bedrock, and OpenAI all return just display_name / filename
     in at least some response shapes); finally returns the raw input so
     citations can still show *something* readable rather than blanking.
+
+    The basename fallback resolves only when exactly one repo path matches.
+    If two distinct repo paths share a basename the match is ambiguous, so we
+    fail closed and return the raw provider id rather than silently mapping the
+    chunk to an arbitrary (possibly wrong) path that would corrupt scoring.
     """
     if provider_source in manifest:
         return manifest[provider_source]
     basename = Path(provider_source).name
-    for value in manifest.values():
-        if Path(value).name == basename:
-            return value
+    matches = {value for value in manifest.values() if Path(value).name == basename}
+    if len(matches) == 1:
+        return next(iter(matches))
     return provider_source
 
 

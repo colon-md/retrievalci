@@ -22,6 +22,7 @@ from retrievalci.trace_adapters import normalize_trace_jsonl
 from retrievalci.trace_eval import (
     check_metric_gates,
     evaluate_traces,
+    json_sanitize,
     load_corpus,
     load_traces,
     render_markdown_report,
@@ -164,7 +165,9 @@ def create_run(spec: RunSpec) -> RunArtifact:
                 if trace_tmp_dir is not None:
                     trace_tmp_dir.cleanup()
             trace_metrics_path = run_dir / "trace-metrics.json"
-            trace_metrics_path.write_text(json.dumps(trace_metrics, indent=2), encoding="utf-8")
+            trace_metrics_path.write_text(
+                json.dumps(json_sanitize(trace_metrics), indent=2), encoding="utf-8"
+            )
             artifacts["trace_metrics_json"] = relpath(trace_metrics_path, run_dir)
             summaries["trace_policies"] = len(trace_metrics.get("policies", {}))
             if spec.trace_gate_policy:
@@ -186,7 +189,7 @@ def create_run(spec: RunSpec) -> RunArtifact:
                 per_turn_path = run_dir / "trace-per-turn.jsonl"
                 with per_turn_path.open("w", encoding="utf-8") as f:
                     for row in trace_per_turn:
-                        f.write(json.dumps(row) + "\n")
+                        f.write(json.dumps(json_sanitize(row)) + "\n")
                 artifacts["trace_per_turn_jsonl"] = relpath(per_turn_path, run_dir)
                 trace_md = run_dir / "trace-report.md"
                 trace_md.write_text(
