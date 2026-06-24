@@ -233,11 +233,16 @@ on a schedule with a hard cost cap.
    - Real Gemini baseline ⏳ at `baselines/rag/bench_v0_gemini.json` (5 light
      systems; claim_rag and wiki_pages skipped — index-time LLM extraction
      exceeds free-tier daily quota even at Ultra subscription).
-5. Implement Vertex AI RAG Engine adapter. ⛔ Blocked on GCP service account.
-6. Publish first hosted Mode A row. ⛔ Blocked on step 5.
+5. Implement Vertex AI RAG Engine adapter. ✓
+   (`retrievalci/rag_eval/systems/vertex_ai_rag.py` — OAuth user-delegation;
+   provision / upload / `retrieveContexts` / teardown lifecycle).
+6. Publish first hosted Mode A row. ⏳ Adapters are ready; pending a live run
+   with real credentials. `baselines/rag/bench_v0_hosted_only.json` currently
+   holds placeholder rows, not measured hosted results.
 7. Expand to `bench-v1` (150 questions, ERB sampling continued).
-8. Add Bedrock, Azure, OpenAI File Search adapters. ⛔
-   Mostly blocked on credentials.
+8. Add Bedrock, Azure, OpenAI File Search adapters. ✓
+   (`bedrock_kb.py`, `azure_ai_search.py`, `openai_file_search.py`); live runs
+   pending credentials.
 9. Generate README scorecard from baseline JSON. ✓ (`retrievalci report
    scorecard --input ... --target README.md`; marker-based injection at
    `<!-- BEGIN/END retrievalci scorecard -->`).
