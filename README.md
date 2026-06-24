@@ -101,9 +101,7 @@ Each adapter has a `cleanup` subcommand for stranded cloud resources. `RunBudget
 - **bench-v0 is synthetic enterprise data** from EnterpriseRAG-Bench v1.0.0 (fictional companies across GitHub PRs, Slack threads, Linear issues, Drive docs). Not public web content.
 - **All four hosted services hallucinate on every unanswerable question in this sample** (`abstention_correctness=0.0` on the 5 `info_not_found` rows). Fixing this lives at the generator or threshold layer, not at the retriever.
 - **Mode A only.** The current scorecard is retrieve-only. Mode B (native-stack grounded generation) is planned.
-- **bench-v0 is 50 questions.** bench-v1 (150) and bench-v2 (full 500-question ERB) are in the plan doc. Treat the absolute scores as provisional.
-
-Read the full methodology + rationale in [`docs/rag_eval/results/hosted-rag-benchmark-plan.md`](docs/rag_eval/results/hosted-rag-benchmark-plan.md).
+- **bench-v0 is 50 questions.** bench-v1 (150) and bench-v2 (full 500-question ERB) are planned. Treat the absolute scores as provisional.
 
 ## Install
 
@@ -148,7 +146,7 @@ Each backend raises on missing key only when used. Defaults are pinned to free-t
 
 Hosted-RAG runs are budget-capped at $20 / 50 queries by default. Each `scripts/run_bench_v0_*.py run` accepts `--cap-usd` to raise the dollar cap (the query cap auto-sizes to the number of questions). For one-off runs that should bypass both caps, construct `RunBudget(allow_overrun=True)` in your own script.
 
-**Known limitation: `RunBudget` only caps per-query cost and query count.** Hosted services also charge for index storage (Vertex Spanner-hour, Bedrock OCU-hour, Azure search-unit-hour, OpenAI vector-store-byte-month) and one-time ingestion. Each adapter teardown deletes the provisioned index via context manager + `atexit` + SIGINT/SIGTERM/SIGHUP handlers, but if a teardown crashes you'll pay storage until you clean up. Each adapter ships a `cleanup` subcommand that enumerates and deletes stranded resources; see [docs/rag_eval/results/hosted-rag-benchmark-plan.md](docs/rag_eval/results/hosted-rag-benchmark-plan.md) for the full cost model.
+**Known limitation: `RunBudget` only caps per-query cost and query count.** Hosted services also charge for index storage (Vertex Spanner-hour, Bedrock OCU-hour, Azure search-unit-hour, OpenAI vector-store-byte-month) and one-time ingestion. Each adapter teardown deletes the provisioned index via context manager + `atexit` + SIGINT/SIGTERM/SIGHUP handlers, but if a teardown crashes you'll pay storage until you clean up. Each adapter ships a `cleanup` subcommand that enumerates and deletes stranded resources.
 
 ## Local CI walkthrough
 
@@ -192,8 +190,7 @@ The bundled example data lives in `examples/`:
 - `examples/rag_eval/questions.jsonl`: held-out RAG eval questions.
 - `examples/rag_eval/bench_v0/`: 50-question hosted-RAG benchmark fixture
   stratified from EnterpriseRAG-Bench v1.0.0 (25 single_hop / 15 multi_hop
-  / 5 contradiction / 5 unanswerable). See the
-  [hosted-RAG benchmark plan](docs/rag_eval/results/hosted-rag-benchmark-plan.md).
+  / 5 contradiction / 5 unanswerable).
 - `examples/third_party/`: compact WixQA and EnterpriseRAG-Bench fixtures
   converted to RetrievalCI format.
 - `examples/corpus.demo.jsonl`, `examples/traces.demo.jsonl`, and

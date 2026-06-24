@@ -14,8 +14,6 @@ Adapters implement the `HostedSystem` protocol (`retrievalci/rag_eval/hosted.py`
 
 Each adapter handles provision → ingest → query → teardown under a shared `RunBudget` cost cap and a fail-closed manifest that maps provider-internal chunk IDs back to repo-relative source paths.
 
-Methodology, design tradeoffs, and open items: [`results/hosted-rag-benchmark-plan.md`](results/hosted-rag-benchmark-plan.md).
-
 ## 2. Local RAG architecture eval
 
 Compare local retrieval architectures on your own corpus. Useful for CI regression checks against a baseline retrieval stack you already run.
@@ -48,7 +46,6 @@ retrievalci rag compare \
 ## Reading order
 
 - New here? Start with the top-level [`README.md`](../../README.md).
-- Choosing between hosted services? [`results/hosted-rag-benchmark-plan.md`](results/hosted-rag-benchmark-plan.md).
 - Curious about the wiki+RAG research? [`STATUS.md`](STATUS.md).
 - Building your own local-eval suite? [`RESEARCH_EXPANSION.md`](RESEARCH_EXPANSION.md).
 
